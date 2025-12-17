@@ -1,0 +1,109 @@
+
+<script>
+(function () {
+  var SESSION_KEY = 'wa_user_id';
+  var PUSH_FLAG_KEY = 'wa_user_id_pushed';
+  var WA_PHONE = '493030807688'; // WhatsApp phone number, no '+'
+  var CTA_ID = 'lp-pom-button-703';
+
+  function ensureDataLayer() {
+    window.dataLayer = window.dataLayer || [];
+  }
+
+  function makeId(len) {
+    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    var arr = Array(len);
+    for (var i = 0; i < len; ++i) {
+      arr[i] = chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return arr.join('');
+  }
+
+  function getSessionId() {
+    var id = sessionStorage.getItem(SESSION_KEY);
+    if (!id) {
+      id = makeId(10);
+      sessionStorage.setItem(SESSION_KEY, id);
+    }
+    return id;
+  }
+
+  // Always build a WhatsApp app deep link
+  function buildUrl() {
+    var msg = 'Hallo ich habe Fragen zu einem Hörgerätetest bei GEERS. (Usernummer:';
+    var id = getSessionId();
+    var rest = ' – nicht ändern)';
+    var full = msg + id + rest;
+    var encoded = encodeURIComponent(full);
+
+    // Deep link into WhatsApp app
+    return 'whatsapp://send?phone=' + WA_PHONE + '&text=' + encoded;
+  }
+
+  function isWaCta(el) {
+    if (!el) return false;
+    if (el.id === CTA_ID) return true;
+
+    if (el.tagName === 'A' && typeof el.href === 'string') {
+      // Match links that point to wa.me/<WA_PHONE>
+      if (el.href.indexOf('wa.me/' + WA_PHONE) !== -1) return true;
+      // Match links that already use whatsapp://
+      if (el.href.indexOf('whatsapp://send') === 0) return true;
+    }
+    return false;
+  }
+
+  function pushOnceUserId() {
+    try {
+      ensureDataLayer();
+      var id = getSessionId();
+      var pushed = sessionStorage.getItem(PUSH_FLAG_KEY);
+      if (!pushed) {
+        window.dataLayer.push({
+          event: 'wa_user_id_ready',
+          wa_user_id: id
+        });
+        sessionStorage.setItem(PUSH_FLAG_KEY, '1');
+      }
+    } catch (e) { /* no-op */ }
+  }
+
+  function handleClick(e) {
+    var el = e.target;
+    while (el && el !== document.body) {
+      if (isWaCta(el)) {
+        ensureDataLayer();
+        var id = getSessionId();
+        var url = buildUrl();
+
+        // Track click in GTM
+        window.dataLayer.push({
+          event: 'wa_link_click',
+          wa_user_id: id,
+          wa_phone: WA_PHONE,
+          click_element_id: el.id || null,
+          click_url: url
+        });
+
+        e.preventDefault();
+        // Always try to open the WhatsApp app
+        window.location.href = url;
+        return;
+      }
+      el = el.parentElement;
+    }
+  }
+
+  // Init
+  pushOnceUserId();
+
+  // Attach handler
+  var cta = document.getElementById(CTA_ID);
+  if (cta) {
+    cta.addEventListener('click', handleClick, true);
+  } else {
+    document.addEventListener('click', handleClick, true);
+  }
+})();
+</script>
+
